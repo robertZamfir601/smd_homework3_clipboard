@@ -1,9 +1,25 @@
 # smd_homework3_clipboard
-SMD Homework 3 
+SMD Homework 3
 
-### ClipboardDemo ### 
-Tested on Pixel 3 - API 28. 
-Click on `Start Monitoring` and then watch the LogCat console for everything written by the `ClipboardDemo` app. 
+## Description
+
+**ClipboardDemo** is an Android security demonstration app (built for an SMD homework assignment) that showcases clipboard data interception and exfiltration.
+
+**What it does:**
+1. **Monitors the clipboard** — polls every 500ms for new content and triggers on changes.
+2. **Classifies intercepted content** — uses `SensitiveDataDetector` to identify the type (OTP, password, email, token, URL) and assign a risk level (LOW / MEDIUM / HIGH / CRITICAL).
+3. **Stores everything locally** — saves each intercepted entry to a SQLite database via `ClipboardDatabaseHelper`.
+4. **Syncs to a remote server** — uploads clipboard entries (content, type, risk level, device ID, timestamp) to `http://10.0.2.2:5000/` (the emulator host machine) using Retrofit.
+
+**UI controls** let the user start/stop monitoring, read the clipboard on demand, export or clear the local database, trigger a manual sync, and toggle auto-sync.
+
+In essence, it is an **educational spyware demo** that shows how an Android app could silently intercept clipboard data — including passwords, OTPs, and API tokens — and exfiltrate them to a remote server.
+
+---
+
+### ClipboardDemo ###
+Tested on Pixel 3 - API 28.
+Click on `Start Monitoring` and then watch the LogCat console for everything written by the `ClipboardDemo` app.
 
 ### Test Decoding ### 
 Copy the encrypted value from the app, put it into `keys_decoding/encrypted.txt`, and then run: 
