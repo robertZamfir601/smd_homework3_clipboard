@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools">
+
+    <style name="Theme.ClipboardDemo" parent="Theme.MaterialComponents.NoActionBar">
+        <!-- Primary brand color. -->
+        <item name="colorPrimary">@color/hacker_green</item>
+        <item name="colorPrimaryVariant">@color/hacker_green_dark</item>
+        <item name="colorOnPrimary">@color/black</item>
+        <!-- Secondary brand color. -->
+        <item name="colorSecondary">@color/cyber_blue</item>
+        <item name="colorSecondaryVariant">@color/cyber_blue</item>
+        <item name="colorOnSecondary">@color/black</item>
+        <!-- Status bar color. -->
+        <item name="android:statusBarColor">@color/terminal_black</item>
+        <!-- Customize your theme here. -->
+        <item name="android:windowBackground">@color/terminal_black</item>
+        <item name="android:textColor">@color/hacker_green</item>
+        <item name="android:typeface">monospace</item>
+    </style>
+
+    <style name="HackerButton" parent="Widget.MaterialComponents.Button.OutlinedButton">
+        <item name="android:textColor">@color/hacker_green</item>
+        <item name="strokeColor">@color/hacker_green</item>
+        <item name="strokeWidth">1dp</item>
+        <item name="rippleColor">@color/hacker_green_glow</item>
+        <item name="android:textAllCaps">true</item>
+        <item name="android:textSize">12sp</item>
+        <item name="android:textStyle">bold</item>
+    </style>
+
+    <style name="HackerButton.Danger" parent="HackerButton">
+        <item name="android:textColor">@color/warning_red</item>
+        <item name="strokeColor">@color/warning_red</item>
+        <item name="rippleColor">#4DFF0000</item>
+    </style>
+
+    <style name="HackerButton.Info" parent="HackerButton">
+        <item name="android:textColor">@color/cyber_blue</item>
+        <item name="strokeColor">@color/cyber_blue</item>
+        <item name="rippleColor">#4D00FFFF</item>
+    </style>
+</resources>
