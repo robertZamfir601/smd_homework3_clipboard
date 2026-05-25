@@ -10,6 +10,10 @@ import android.widget.Button
 import android.widget.ScrollView
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
+import retrofit2.Call
+import retrofit2.Callback
+import retrofit2.Response
+import java.util.concurrent.TimeUnit
 
 class MainActivity : AppCompatActivity() {
 
@@ -18,6 +22,7 @@ class MainActivity : AppCompatActivity() {
     private val TAG = "ClipboardDemo"
     private var monitoringThread: Thread? = null
     private var isMonitoring = false
+    private var autoSyncEnabled = true
     private var lastClipboardContent: String = ""
     private val handler = Handler(Looper.getMainLooper())
 
@@ -29,6 +34,8 @@ class MainActivity : AppCompatActivity() {
     private lateinit var readClipboardBtn: Button
     private lateinit var exportDbBtn: Button
     private lateinit var clearDbBtn: Button
+    private lateinit var syncBtn: Button
+    private lateinit var toggleAutoSyncBtn: Button
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -46,6 +53,8 @@ class MainActivity : AppCompatActivity() {
         readClipboardBtn = findViewById(R.id.readClipboardBtn)
         exportDbBtn = findViewById(R.id.exportDbBtn)
         clearDbBtn = findViewById(R.id.clearDbBtn)
+        syncBtn = findViewById(R.id.syncBtn)
+        toggleAutoSyncBtn = findViewById(R.id.toggleAutoSyncBtn)
 
         clipboardManager = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
 
@@ -70,6 +79,14 @@ class MainActivity : AppCompatActivity() {
             clearDatabase()
         }
 
+        syncBtn.setOnClickListener {
+            triggerManualSync()
+        }
+
+        toggleAutoSyncBtn.setOnClickListener {
+            toggleAutoSync()
+        }
+
         // Log app start
         Log.d(TAG, "=== Clipboard Demo App Started ===")
         Log.d(TAG, "Android API Level: ${android.os.Build.VERSION.SDK_INT}")
@@ -81,6 +98,67 @@ class MainActivity : AppCompatActivity() {
         logToUI("")
         logToUI("Database Path: ${this.getDatabasePath("clipboard_data.db").absolutePath}")
         logToUI("")
+    }
+
+    private fun toggleAutoSync() {
+        autoSyncEnabled = !autoSyncEnabled
+        if (autoSyncEnabled) {
+            toggleAutoSyncBtn.text = "Auto-Sync: ON"
+            toggleAutoSyncBtn.setBackgroundColor(android.graphics.Color.parseColor("#4CAF50"))
+            logToUI("[System] Auto-sync enabled")
+        } else {
+            toggleAutoSyncBtn.text = "Auto-Sync: OFF"
+            toggleAutoSyncBtn.setBackgroundColor(android.graphics.Color.parseColor("#F44336"))
+            logToUI("[System] Auto-sync disabled")
+        }
+    }
+
+    private fun triggerManualSync(isAutoSync: Boolean = false, singleEntry: ClipboardEntry? = null) {
+        if (isAutoSync && !autoSyncEnabled) return
+
+        val prefix = if (isAutoSync) "[Auto-Sync]" else "[Sync]"
+        
+        val entriesToSync = if (singleEntry != null) {
+            listOf(singleEntry)
+        } else {
+            if (!isAutoSync) logToUI("$prefix Triggering full synchronization...")
+            dbHelper.getAllEntries()
+        }
+
+        if (entriesToSync.isEmpty()) {
+            if (!isAutoSync) logToUI("$prefix No data to sync")
+            return
+        }
+
+        val requestEntries = entriesToSync.map {
+            ClipboardEntryRequest(
+                id = it.id,
+                deviceId = it.deviceId,
+                content = it.content,
+                timestamp = it.timestamp,
+                length = it.length,
+                type = it.type,
+                confidence = it.confidence,
+                riskLevel = it.riskLevel
+            )
+        }
+
+        RetrofitClient.instance.syncEntries(requestEntries).enqueue(object : Callback<SyncResponse> {
+            override fun onResponse(call: Call<SyncResponse>, response: Response<SyncResponse>) {
+                if (response.isSuccessful) {
+                    val msg = response.body()?.message ?: "Success"
+                    val count = if (singleEntry != null) "Latest entry" else "${requestEntries.size} entries"
+                    logToUI("$prefix Success: $count synced ($msg)")
+                } else {
+                    logToUI("$prefix Failed: ${response.code()} ${response.message()}")
+                }
+            }
+
+            override fun onFailure(call: Call<SyncResponse>, t: Throwable) {
+                logToUI("$prefix Error: ${t.message}")
+                Log.e(TAG, "Sync error", t)
+            }
+        })
     }
 
     private fun readClipboardNow() {
@@ -96,9 +174,20 @@ class MainActivity : AppCompatActivity() {
                 logToUI("Timestamp: $timestamp")
                 logToUI("")
 
+                // Analyze content for sensitive data
+                val analysis = SensitiveDataDetector.analyze(text)
+                logToUI("[Analysis] Type: ${analysis.type}, Risk: ${analysis.riskLevel} (${(analysis.confidence * 100).toInt()}% confidence)")
+
                 // Save to database
-                dbHelper.insertClipboardEntry(text, timestamp)
+                val newEntry = dbHelper.insertClipboardEntry(
+                    content = text,
+                    timestamp = timestamp,
+                    type = analysis.type.name,
+                    confidence = analysis.confidence,
+                    riskLevel = analysis.riskLevel.name
+                )
                 updateDatabaseStats()
+                triggerManualSync(isAutoSync = true, singleEntry = newEntry)
             } else {
                 Log.d(TAG, "Clipboard is empty")
                 logToUI("Clipboard is empty")
@@ -152,9 +241,20 @@ class MainActivity : AppCompatActivity() {
                                 logToUI("====================================")
                                 logToUI("")
 
+                                // Analyze content for sensitive data
+                                val analysis = SensitiveDataDetector.analyze(currentContent)
+                                logToUI("[Analysis] Type: ${analysis.type}, Risk: ${analysis.riskLevel} (${(analysis.confidence * 100).toInt()}% confidence)")
+
                                 // Save to database
-                                dbHelper.insertClipboardEntry(currentContent, timestamp)
+                                val newEntry = dbHelper.insertClipboardEntry(
+                                    content = currentContent,
+                                    timestamp = timestamp,
+                                    type = analysis.type.name,
+                                    confidence = analysis.confidence,
+                                    riskLevel = analysis.riskLevel.name
+                                )
                                 updateDatabaseStats()
+                                triggerManualSync(isAutoSync = true, singleEntry = newEntry)
                             }
                         }
                     }

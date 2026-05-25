@@ -17,14 +17,14 @@ class ClipboardDatabaseHelper(context: Context) : SQLiteOpenHelper(
 
     companion object {
         private const val DATABASE_NAME = "clipboard_data.db"
-        private const val DATABASE_VERSION = 1
+        private const val DATABASE_VERSION = 2
         private const val TABLE_NAME = "clipboard_entries"
 
         // Column names
         private const val COLUMN_ID = "id"
         private const val COLUMN_DEVICE_ID = "device_id"
         private const val COLUMN_CONTENT = "content" // ENCRYPTED
-        private const val COLUMN_TIMESTAMP = "timestamp" // ENCRYPTED
+        private const val COLUMN_TIMESTAMP = "timestamp"
         private const val COLUMN_LENGTH = "content_length"
         private const val COLUMN_TYPE = "type" // ENCRYPTED
         private const val COLUMN_CONFIDENCE = "confidence"
@@ -42,7 +42,7 @@ class ClipboardDatabaseHelper(context: Context) : SQLiteOpenHelper(
                 $COLUMN_ID INTEGER PRIMARY KEY AUTOINCREMENT,
                 $COLUMN_DEVICE_ID TEXT NOT NULL,
                 $COLUMN_CONTENT TEXT NOT NULL,
-                $COLUMN_TIMESTAMP TEXT NOT NULL,
+                $COLUMN_TIMESTAMP INTEGER NOT NULL,
                 $COLUMN_LENGTH INTEGER NOT NULL,
                 $COLUMN_TYPE TEXT NOT NULL,
                 $COLUMN_CONFIDENCE REAL DEFAULT 0.0,
@@ -86,6 +86,7 @@ class ClipboardDatabaseHelper(context: Context) : SQLiteOpenHelper(
 
     /**
      * Insert a clipboard entry with RSA encryption
+     * Returns the inserted entry or null if failed
      */
     fun insertClipboardEntry(
         content: String,
@@ -93,20 +94,19 @@ class ClipboardDatabaseHelper(context: Context) : SQLiteOpenHelper(
         type: String = "NORMAL",
         confidence: Float = 0f,
         riskLevel: String = "LOW"
-    ) {
+    ): ClipboardEntry? {
         try {
             val db = writableDatabase
 
             // Encrypt sensitive fields with RSA PUBLIC KEY
             val encryptedContent = encryptionHelper.encrypt(content)
-            val encryptedTimestamp = encryptionHelper.encrypt(timestamp.toString())
             val encryptedType = encryptionHelper.encrypt(type)
             val encryptedRiskLevel = encryptionHelper.encrypt(riskLevel)
 
             val values = ContentValues().apply {
                 put(COLUMN_DEVICE_ID, deviceId)
                 put(COLUMN_CONTENT, encryptedContent)
-                put(COLUMN_TIMESTAMP, encryptedTimestamp)
+                put(COLUMN_TIMESTAMP, timestamp)
                 put(COLUMN_LENGTH, content.length)
                 put(COLUMN_TYPE, encryptedType)
                 put(COLUMN_CONFIDENCE, confidence)
@@ -121,8 +121,22 @@ class ClipboardDatabaseHelper(context: Context) : SQLiteOpenHelper(
                 Log.d(TAG, "✓ Clipboard entry stored - ID: $rowId, Device: $deviceId [RSA ENCRYPTED]")
             }
             db.close()
+
+            return if (rowId != -1L) {
+                ClipboardEntry(
+                    id = rowId.toInt(),
+                    deviceId = deviceId,
+                    content = encryptedContent,
+                    timestamp = timestamp,
+                    length = content.length,
+                    type = encryptedType,
+                    confidence = confidence,
+                    riskLevel = encryptedRiskLevel
+                )
+            } else null
         } catch (e: Exception) {
             Log.e(TAG, "Error inserting clipboard entry: ${e.message}", e)
+            return null
         }
     }
 
@@ -148,7 +162,7 @@ class ClipboardDatabaseHelper(context: Context) : SQLiteOpenHelper(
                     val id = getInt(getColumnIndexOrThrow(COLUMN_ID))
                     val deviceId = getString(getColumnIndexOrThrow(COLUMN_DEVICE_ID))
                     val encryptedContent = getString(getColumnIndexOrThrow(COLUMN_CONTENT))
-                    val encryptedTimestamp = getString(getColumnIndexOrThrow(COLUMN_TIMESTAMP))
+                    val timestamp = getLong(getColumnIndexOrThrow(COLUMN_TIMESTAMP))
                     val length = getInt(getColumnIndexOrThrow(COLUMN_LENGTH))
                     val encryptedType = getString(getColumnIndexOrThrow(COLUMN_TYPE))
                     val confidence = getFloat(getColumnIndexOrThrow(COLUMN_CONFIDENCE))
@@ -159,7 +173,7 @@ class ClipboardDatabaseHelper(context: Context) : SQLiteOpenHelper(
                             id = id,
                             deviceId = deviceId,
                             content = encryptedContent,  // Still encrypted!
-                            timestamp = 0L,  // Cannot decrypt
+                            timestamp = timestamp,
                             length = length,
                             type = encryptedType,  // Still encrypted!
                             confidence = confidence,
